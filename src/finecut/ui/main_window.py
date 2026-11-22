@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QComboBox,
     QFileDialog,
+    QHBoxLayout,
     QLabel,
     QMainWindow,
     QPushButton,
@@ -26,20 +27,23 @@ from finecut.domain.models import (
     CanvasTool,
     FontFamily,
     Point,
+    Rect,
     StrokeColor,
 )
 from finecut.domain.ports import ClipboardPort, ImageExporter, ScreenCapturer
 from finecut.infrastructure.export_adapters import QtClipboardAdapter, QtFileImageExporter
-from finecut.infrastructure.screen_capturer import QtScreenCapturer
+from finecut.infrastructure.screen_capturer import QtScreenCapturer, crop_base_image
 from finecut.ui.canvas_scene import BlueprintCanvasScene
 from finecut.ui.canvas_view import BlueprintCanvasView
 from finecut.ui.color_swatch_picker import ColorSwatchPicker
+from finecut.ui.layer_lane import LAYER_LANE_WIDTH_PX, LayerLaneWidget
 from finecut.ui.snip_overlay import SnipOverlay
 from finecut.ui.toolbar_icons import (
     create_area_selection_icon,
     create_brush_icon,
     create_copy_icon,
     create_delete_icon,
+    create_move_icon,
     create_new_icon,
     create_paper_sheet_icon,
     create_redo_icon,
@@ -90,6 +94,7 @@ class FinecutMainWindow(QMainWindow):
         self._active_overlay: SnipOverlay | None = None
 
         self.new_snip_button = QPushButton(self)
+        self.move_tool_button = QPushButton(self)
         self.area_selection_tool_button = QPushButton(self)
         self.draw_tool_button = QPushButton(self)
         self.text_tool_button = QPushButton(self)
@@ -109,6 +114,8 @@ class FinecutMainWindow(QMainWindow):
 
         self.canvas_scene = BlueprintCanvasScene(self)
         self.canvas_view = BlueprintCanvasView(self.canvas_scene, self)
+        self.layer_lane = LayerLaneWidget(self)
+        self._canvas_container = QWidget(self)
         self._central_stack = QStackedWidget(self)
         self._placeholder_widget = QWidget(self)
 
@@ -131,8 +138,8 @@ class FinecutMainWindow(QMainWindow):
 
     @property
     def is_showing_canvas(self) -> bool:
-        """Return True when the central stack is displaying the BlueprintCanvasView."""
-        return self._central_stack.currentWidget() is self.canvas_view
+        """Return True when the central stack is displaying the canvas workspace."""
+        return self._central_stack.currentWidget() is self._canvas_container
 
     @staticmethod
     def _configure_icon_button(
@@ -164,6 +171,13 @@ class FinecutMainWindow(QMainWindow):
 
         self._tool_button_group.setExclusive(True)
         tool_buttons: tuple[tuple[QPushButton, CanvasTool, QIcon, str, str], ...] = (
+            (
+                self.move_tool_button,
+                CanvasTool.MOVE,
+                create_move_icon(),
+                "Move",
+                "Move tool (drag layers, text, and drawings)",
+            ),
             (
                 self.area_selection_tool_button,
                 CanvasTool.AREA_SELECT,
@@ -269,8 +283,14 @@ class FinecutMainWindow(QMainWindow):
         prompt.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(prompt)
 
+        canvas_layout = QHBoxLayout(self._canvas_container)
+        canvas_layout.setContentsMargins(0, 0, 0, 0)
+        canvas_layout.setSpacing(0)
+        canvas_layout.addWidget(self.canvas_view, 1)
+        canvas_layout.addWidget(self.layer_lane, 0)
+
         self._central_stack.addWidget(self._placeholder_widget)
-        self._central_stack.addWidget(self.canvas_view)
+        self._central_stack.addWidget(self._canvas_container)
         self._central_stack.setCurrentWidget(self._placeholder_widget)
         self.setCentralWidget(self._central_stack)
 
@@ -278,6 +298,12 @@ class FinecutMainWindow(QMainWindow):
         self.canvas_scene.stroke_completed.connect(self._on_stroke_completed)
         self.canvas_scene.text_committed.connect(self._on_text_committed)
         self.canvas_scene.object_moved.connect(self._on_object_moved)
+        self.canvas_scene.object_selected.connect(self._on_canvas_object_selected)
+        self.canvas_scene.layer_via_copy_requested.connect(self._on_layer_via_copy_requested)
+        self.layer_lane.base_visibility_toggled.connect(self._on_base_visibility_toggled)
+        self.layer_lane.layer_visibility_toggled.connect(self._on_layer_visibility_toggled)
+        self.layer_lane.layer_delete_requested.connect(self._on_layer_delete_requested)
+        self.layer_lane.layer_selected.connect(self._on_layer_selected)
 
     def _register_shortcuts(self) -> None:
         self._new_snip_shortcut = QShortcut(QKeySequence("Ctrl+N"), self)
@@ -305,12 +331,16 @@ class FinecutMainWindow(QMainWindow):
         self.undo_button.setEnabled(self._document_controller.can_undo)
         self.redo_button.setEnabled(self._document_controller.can_redo)
 
+    def _sync_layer_lane(self) -> None:
+        self.layer_lane.set_document(self._document_controller.current_document)
+
     def set_active_tool(self, tool: CanvasTool) -> None:
         """Switch the active canvas tool across controller, scene, and UI."""
         self._document_controller.set_active_tool(tool)
         self.canvas_scene.set_active_tool(tool)
 
         button_by_tool = {
+            CanvasTool.MOVE: self.move_tool_button,
             CanvasTool.AREA_SELECT: self.area_selection_tool_button,
             CanvasTool.DRAW: self.draw_tool_button,
             CanvasTool.TEXT: self.text_tool_button,
@@ -352,6 +382,7 @@ class FinecutMainWindow(QMainWindow):
             return False
 
         self.canvas_scene.set_document(doc)
+        self._sync_layer_lane()
         self.statusBar().showMessage("Undid last action.", 2500)
         return True
 
@@ -366,6 +397,7 @@ class FinecutMainWindow(QMainWindow):
             return False
 
         self.canvas_scene.set_document(doc)
+        self._sync_layer_lane()
         self.statusBar().showMessage("Redid action.", 2500)
         return True
 
@@ -379,7 +411,7 @@ class FinecutMainWindow(QMainWindow):
         selected_ids = self.canvas_scene.selected_object_ids()
         if not selected_ids:
             self.statusBar().showMessage(
-                "Select a drawing (double-click) or text object to delete.",
+                "Use the Move tool to select an object to delete.",
                 3000,
             )
             return 0
@@ -392,6 +424,7 @@ class FinecutMainWindow(QMainWindow):
             self.canvas_scene.set_document(updated_doc)
 
         self._sync_history_buttons()
+        self._sync_layer_lane()
         self.statusBar().showMessage(f"Deleted {len(selected_ids)} object(s).", 2500)
         return len(selected_ids)
 
@@ -449,8 +482,9 @@ class FinecutMainWindow(QMainWindow):
         self._active_overlay = None
         document = self._document_controller.start_new_document(base_image)
         self.canvas_scene.set_document(document)
-        self._central_stack.setCurrentWidget(self.canvas_view)
+        self._central_stack.setCurrentWidget(self._canvas_container)
         self._sync_history_buttons()
+        self._sync_layer_lane()
 
         self._adapt_window_to_image(base_image)
         self._restore_window()
@@ -467,7 +501,7 @@ class FinecutMainWindow(QMainWindow):
 
         toolbar_h = self._toolbar.sizeHint().height() if self._toolbar is not None else 44
         status_h = max(self.statusBar().sizeHint().height(), 24)
-        chrome_w = 24
+        chrome_w = 24 + LAYER_LANE_WIDTH_PX
         chrome_h = toolbar_h + status_h + 24
 
         desired_w = max(self.minimumWidth(), logical_w + chrome_w)
@@ -499,6 +533,7 @@ class FinecutMainWindow(QMainWindow):
         stroke = self._document_controller.add_stroke(points)
         self.canvas_scene.add_stroke_item(stroke)
         self._sync_history_buttons()
+        self._sync_layer_lane()
 
     def _on_text_committed(self, text: str, position: Point) -> None:
         if not self._document_controller.has_document:
@@ -506,12 +541,82 @@ class FinecutMainWindow(QMainWindow):
         text_obj = self._document_controller.add_text(text=text, position=position)
         self.canvas_scene.add_text_item(text_obj)
         self._sync_history_buttons()
+        self._sync_layer_lane()
 
     def _on_object_moved(self, object_id: str, new_position: Point) -> None:
         if not self._document_controller.has_document:
             return
         self._document_controller.move_object(object_id, new_position)
         self._sync_history_buttons()
+
+    def _on_canvas_object_selected(self, object_id: str) -> None:
+        doc = self._document_controller.current_document
+        if doc is None:
+            return
+        for layer in doc.layers:
+            if any(obj.id == object_id for obj in layer.objects):
+                if layer.id != doc.active_layer_id:
+                    self._document_controller.set_active_layer(layer.id)
+                    self._sync_layer_lane()
+                return
+
+    def _on_layer_via_copy_requested(self, selection_rect: Rect) -> None:
+        doc = self._document_controller.current_document
+        if doc is None:
+            return
+
+        cropped = crop_base_image(doc.base_image, selection_rect)
+        position = Point(float(selection_rect.x), float(selection_rect.y))
+        new_layer, image_obj = self._document_controller.add_image_layer(
+            image=cropped,
+            position=position,
+        )
+        self.canvas_scene.add_image_item(image_obj)
+        self._sync_history_buttons()
+        self._sync_layer_lane()
+        self.statusBar().showMessage(
+            f"Created {new_layer.name} via copy "
+            f"({selection_rect.width} x {selection_rect.height} px)",
+            3500,
+        )
+
+    def _on_base_visibility_toggled(self) -> None:
+        if not self._document_controller.has_document:
+            return
+        updated_doc = self._document_controller.toggle_base_image_visibility()
+        self.canvas_scene.set_document(updated_doc)
+        self._sync_history_buttons()
+        self._sync_layer_lane()
+        state = "shown" if updated_doc.base_image_visible else "hidden"
+        self.statusBar().showMessage(f"Layer 0 - bck {state}.", 2500)
+
+    def _on_layer_visibility_toggled(self, layer_id: str) -> None:
+        if not self._document_controller.has_document:
+            return
+        updated_doc = self._document_controller.toggle_layer_visibility(layer_id)
+        self.canvas_scene.set_document(updated_doc)
+        self._sync_history_buttons()
+        self._sync_layer_lane()
+
+    def _on_layer_delete_requested(self, layer_id: str) -> None:
+        if not self._document_controller.has_document:
+            return
+        updated_doc = self._document_controller.remove_layer(layer_id)
+        self.canvas_scene.set_document(updated_doc)
+        self._sync_history_buttons()
+        self._sync_layer_lane()
+        self.statusBar().showMessage("Deleted layer.", 2500)
+
+    def _on_layer_selected(self, layer_id: str) -> None:
+        if not self._document_controller.has_document:
+            return
+        updated_doc = self._document_controller.set_active_layer(layer_id)
+        self._sync_layer_lane()
+        if self.canvas_scene.active_tool == CanvasTool.MOVE:
+            for layer in updated_doc.layers:
+                if layer.id == layer_id and len(layer.objects) == 1:
+                    self.canvas_scene.select_object(layer.objects[0].id)
+                    return
 
     def _restore_window(self) -> None:
         self.setWindowOpacity(1.0)

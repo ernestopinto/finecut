@@ -10,6 +10,7 @@ from finecut.domain import (
     BaseImage,
     CanvasDocument,
     FontFamily,
+    ImageObject,
     Layer,
     Point,
     Rect,
@@ -152,6 +153,63 @@ def test_canvas_document_respects_layer_visibility_and_lock() -> None:
     unlocked = replace(locked_layer, locked=False, visible=False, objects=(stroke,))
     hidden_doc = CanvasDocument(base_image=base, layers=(unlocked,), active_layer_id="locked-1")
     assert hidden_doc.visible_objects() == ()
+
+
+def test_image_object_and_add_layer_with_object_creates_layer_n_plus_1() -> None:
+    """Verify ImageObject invariants and CanvasDocument.add_layer_with_object stacking."""
+    base = _sample_base_image()
+    cutout = BaseImage(width=120, height=80, png_bytes=b"\x89PNG\r\n\x1a\n")
+
+    with pytest.raises(ValueError, match="cannot be empty"):
+        ImageObject(id="   ", image=cutout)
+
+    img_obj = ImageObject(id="img-1", image=cutout, position=Point(20.0, 30.0))
+    assert img_obj.moved_to(Point(50.0, 60.0)).position == Point(50.0, 60.0)
+
+    doc = CanvasDocument.from_base_image(base)
+    doc, layer_2 = doc.add_layer_with_object(img_obj)
+    assert len(doc.layers) == 2
+    assert layer_2.id == "layer-2"
+    assert layer_2.name == "Layer 2"
+    assert doc.active_layer_id == "layer-2"
+    assert len(doc.visible_objects()) == 1
+    assert doc.visible_objects()[0].z_index == 1
+
+    img_obj_2 = ImageObject(id="img-2", image=cutout, position=Point(40.0, 50.0))
+    doc, layer_3 = doc.add_layer_with_object(img_obj_2)
+    assert len(doc.layers) == 3
+    assert layer_3.id == "layer-3"
+    assert layer_3.name == "Layer 3"
+    assert [obj.z_index for obj in doc.visible_objects()] == [1, 2]
+
+
+def test_canvas_document_layer_visibility_activation_and_removal() -> None:
+    """Verify base/layer visibility toggles, active layer switching, and layer deletion."""
+    base = _sample_base_image()
+    cutout = BaseImage(width=80, height=50, png_bytes=b"\x89PNG\r\n\x1a\n")
+    doc = CanvasDocument.from_base_image(base)
+    assert doc.base_image_visible is True
+
+    doc = doc.toggle_base_image_visibility()
+    assert doc.base_image_visible is False
+
+    doc, layer_2 = doc.add_layer_with_object(ImageObject(id="img-1", image=cutout))
+    assert len(doc.visible_objects()) == 1
+
+    doc = doc.toggle_layer_visibility(layer_2.id)
+    assert doc.visible_objects() == ()
+
+    doc = doc.set_active_layer("layer-1")
+    assert doc.active_layer_id == "layer-1"
+
+    doc = doc.remove_layer(layer_2.id)
+    assert [layer.id for layer in doc.layers] == ["layer-1"]
+
+    # Removing the final layer resets cleanly to a fresh empty Layer 1
+    doc = doc.remove_layer("layer-1")
+    assert len(doc.layers) == 1
+    assert doc.layers[0].id == "layer-1"
+    assert doc.layers[0].objects == ()
 
 
 def test_domain_package_has_zero_pyside6_imports() -> None:

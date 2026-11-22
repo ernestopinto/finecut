@@ -119,10 +119,10 @@ def test_freehand_drawing_creates_n_independent_stroke_objects(qtbot: QtBot) -> 
     assert len(window.canvas_scene.stroke_items) == 3
 
 
-def test_double_click_enables_move_mode_and_dragging_updates_stroke_position(
+def test_move_tool_single_drag_updates_stroke_position_and_draw_mode_stays_locked(
     qtbot: QtBot,
 ) -> None:
-    """Verify double-clicking a completed stroke unlocks it for dragging and syncs position."""
+    """Verify strokes only move when the Move tool is active and stay locked in Draw mode."""
     window = _load_window_with_crop(qtbot)
     viewport = window.canvas_view.viewport()
 
@@ -150,15 +150,11 @@ def test_double_click_enables_move_mode_and_dragging_updates_stroke_position(
     assert stroke_item.is_move_enabled is False
     assert stroke_item.pos() == QPointF(0.0, 0.0)
 
-    mid_view_pt: QPoint = window.canvas_view.mapFromScene(mid_pt)
-    QTest.mouseDClick(
-        viewport,
-        Qt.MouseButton.LeftButton,
-        Qt.KeyboardModifier.NoModifier,
-        mid_view_pt,
-    )
+    # Switch to Move tool -> single click-and-drag repositions the stroke
+    window.move_tool_button.click()
     assert stroke_item.is_move_enabled is True
 
+    mid_view_pt: QPoint = window.canvas_view.mapFromScene(mid_pt)
     drag_target_view_pt: QPoint = window.canvas_view.mapFromScene(QPointF(200.0, 160.0))
     QTest.mousePress(
         viewport,
@@ -183,6 +179,9 @@ def test_double_click_enables_move_mode_and_dragging_updates_stroke_position(
         float(stroke_item.pos().y()),
     )
 
+    # Switching back to Draw locks strokes again and draws a new stroke
+    window.draw_tool_button.click()
+    assert stroke_item.is_move_enabled is False
     empty_start = window.canvas_view.mapFromScene(QPointF(20.0, 20.0))
     empty_end = window.canvas_view.mapFromScene(QPointF(50.0, 20.0))
     QTest.mousePress(
@@ -198,7 +197,6 @@ def test_double_click_enables_move_mode_and_dragging_updates_stroke_position(
         Qt.KeyboardModifier.NoModifier,
         empty_end,
     )
-    assert stroke_item.is_move_enabled is False
     assert len(window.canvas_scene.stroke_items) == 2
 
 

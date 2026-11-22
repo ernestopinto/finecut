@@ -3,8 +3,8 @@
 Each phase delivers a testable, usable increment. Features are broken into JIRA-style `.md` tickets in `docs/tickets/` and implemented sequentially on `develop` following the `Plan -> Ticket -> Review -> Approval -> Implementation -> Test -> Commit & Push` cycle.
 
 > **Current Status & Next Step:**
-> - **Completed:** Phase 0 / `FC-001` (`a156bf5`), Phase 1 / `FC-002` (`59a23e3`), Phase 1 / `FC-003` (`56e909e`), Phase 2 / `FC-004` (`104d36b`), Phase 2 / `FC-005` (`ef27947`, `4f88e14`), Phase 3 / `FC-006` (`b5d959d`), Phase 3 / `FC-007` (`c6c0193`), Phase 3 / `FC-008` (`a3a5997`), Phase 3 / `FC-009` (`5430dfe`), Phase 3 / `FC-010` (`bd4393d`), Phase 3 / `FC-011` (`cbd49a7`), and Phase 4 / `FC-012` (Windows GUI Launcher `Finecut.exe`, Dev Launcher & Inno Setup Installer).
-> - **Next Up (Phase 4):** Write ticket **`FC-013`** — *Automated Release Pipeline on Merge to `main`*.
+> - **Completed:** Phase 0 / `FC-001` (`a156bf5`), Phase 1 / `FC-002` (`59a23e3`), Phase 1 / `FC-003` (`56e909e`), Phase 2 / `FC-004` (`104d36b`), Phase 2 / `FC-005` (`ef27947`, `4f88e14`), Phase 3 / `FC-006` (`b5d959d`), Phase 3 / `FC-007` (`c6c0193`), Phase 3 / `FC-008` (`a3a5997`), Phase 3 / `FC-009` (`5430dfe`), Phase 3 / `FC-010` (`bd4393d`), Phase 3 / `FC-011` (`cbd49a7`), Phase 4 / `FC-012` (`180bca3`), and Phase 5 / `FC-014`, `FC-015`, `FC-016` (Area Selection & Layer via Copy, Right-Side Layer Lane, Dedicated Move Tool & Bidirectional Selection Sync).
+> - **Deferred / Backlog:** `FC-013` (*Automated Release Pipeline on Merge to `main`*).
 
 ---
 
@@ -105,4 +105,6 @@ Each phase delivers a testable, usable increment. Features are broken into JIRA-
   - Assign new strokes/texts to the active layer or move objects across layers.
   - Optional future backlog (prioritized post-MVP): global Windows capture shortcut, basic geometric blueprint primitives (box/arrow), save/reopen editable `.finecut` project files.
 - **Planned Ticket(s):**
-  - `FC-014`: Layer Panel UI, Visibility/Lock Controls & Z-Order Reordering.
+  - [x] `FC-014`: Area Selection Marquee & "Layer via Copy" Object Layers (`DONE`).
+  - [x] `FC-015`: Right-Side Layer Lane (`Layer 0 - bck` to `Layer N`, Visibility & Delete) (`DONE`).
+  - [x] `FC-016`: Dedicated Move Tool & Strict Tool Isolation (`DONE`).

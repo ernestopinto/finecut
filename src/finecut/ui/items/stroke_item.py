@@ -107,34 +107,38 @@ class StrokeGraphicsItem(QGraphicsPathItem):
 
     @property
     def is_move_enabled(self) -> bool:
-        """Return True if double-click move mode is currently active on this item."""
+        """Return True if this stroke is currently interactive for Move tool dragging."""
         return self._is_move_enabled
 
+    def set_movable_interactive(self, enabled: bool) -> None:
+        """Enable or disable selection and single-drag movement (active only with Move tool)."""
+        self._is_move_enabled = enabled
+        if not enabled:
+            self.setSelected(False)
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, enabled)
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, enabled)
+        if enabled:
+            self.setCursor(Qt.CursorShape.SizeAllCursor)
+        else:
+            self.unsetCursor()
+        self.update()
+
     def enable_move_mode(self) -> None:
-        """Unlock this stroke object so the user can drag and reposition it."""
+        """Enable Move interactivity and select this stroke."""
         scene = self.scene()
         if scene is not None:
             for item in scene.selectedItems():
                 if item is not self:
                     item.setSelected(False)
-        self._is_move_enabled = True
-        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, True)
-        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, True)
+        self.set_movable_interactive(True)
         self.setSelected(True)
-        self.setCursor(Qt.CursorShape.SizeAllCursor)
-        self.update()
 
     def disable_move_mode(self) -> None:
-        """Lock this stroke object back into normal non-dragging state."""
-        self._is_move_enabled = False
-        self.setSelected(False)
-        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, False)
-        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, False)
-        self.unsetCursor()
-        self.update()
+        """Clear selection and disable Move interactivity on this stroke."""
+        self.set_movable_interactive(False)
 
     def shape(self) -> QPainterPath:
-        """Return a wider hit-testing path so thin freehand strokes are easy to double-click."""
+        """Return a wider hit-testing path so thin freehand strokes are easy to select."""
         stroker = QPainterPathStroker()
         stroker.setWidth(max(HIT_TEST_PADDING_PX, self._stroke_width + 8.0))
         stroker.setCapStyle(Qt.PenCapStyle.RoundCap)
@@ -152,17 +156,10 @@ class StrokeGraphicsItem(QGraphicsPathItem):
         painter.setPen(self.pen())
         painter.drawPath(self.path())
 
-        if self._is_move_enabled:
+        if self.isSelected():
             highlight_pen = QPen(QColor("#1E88E5"), 1.0, Qt.PenStyle.DashLine)
             painter.setPen(highlight_pen)
             painter.drawRect(self.boundingRect().adjusted(-3.0, -3.0, 3.0, 3.0))
-
-    def mouseDoubleClickEvent(self, event: QGraphicsSceneMouseEvent) -> None:
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.enable_move_mode()
-            event.accept()
-            return
-        super().mouseDoubleClickEvent(event)
 
     def mousePressEvent(self, event: QGraphicsSceneMouseEvent) -> None:
         if self._is_move_enabled and event.button() == Qt.MouseButton.LeftButton:

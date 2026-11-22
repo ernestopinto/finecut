@@ -194,6 +194,9 @@ def test_multiple_objects_move_independently_one_at_a_time(
     first_initial_pos = QPointF(first_text.pos())
     second_initial_pos = QPointF(second_text.pos())
 
+    # Switch to Move tool to reposition text objects independently
+    window.move_tool_button.click()
+
     c1 = first_text.sceneBoundingRect().center()
     c1_view = window.canvas_view.mapFromScene(c1)
     c1_target_view = window.canvas_view.mapFromScene(QPointF(c1.x() + 90.0, c1.y() + 20.0))

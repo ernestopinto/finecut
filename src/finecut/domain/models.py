@@ -51,6 +51,7 @@ class FontFamily(StrEnum):
 class CanvasTool(StrEnum):
     """Active canvas interaction tool mode."""
 
+    MOVE = "move"
     AREA_SELECT = "area_select"
     DRAW = "draw"
     TEXT = "text"
@@ -157,7 +158,29 @@ class TextObject:
         return replace(self, z_index=z_index)
 
 
-type CanvasObject = StrokeObject | TextObject
+@dataclass(frozen=True, slots=True)
+class ImageObject:
+    """Independent movable raster cutout copied from the base screenshot onto its own layer."""
+
+    id: str
+    image: BaseImage
+    position: Point = Point(0.0, 0.0)
+    z_index: int = 0
+
+    def __post_init__(self) -> None:
+        if not self.id.strip():
+            raise ValueError("ImageObject id cannot be empty.")
+
+    def moved_to(self, new_position: Point) -> ImageObject:
+        """Return a new ImageObject repositioned to new_position."""
+        return replace(self, position=new_position)
+
+    def with_z_index(self, z_index: int) -> ImageObject:
+        """Return a new ImageObject with an updated z_index."""
+        return replace(self, z_index=z_index)
+
+
+type CanvasObject = StrokeObject | TextObject | ImageObject
 
 
 @dataclass(frozen=True, slots=True)
@@ -184,6 +207,7 @@ class CanvasDocument:
     base_image: BaseImage
     layers: tuple[Layer, ...]
     active_layer_id: str
+    base_image_visible: bool = True
 
     def __post_init__(self) -> None:
         if not self.layers:
@@ -223,6 +247,34 @@ class CanvasDocument:
                 updated_layers.append(layer)
 
         return replace(self, layers=tuple(updated_layers))
+
+    def add_layer_with_object(
+        self,
+        obj: CanvasObject,
+        layer_name: str | None = None,
+    ) -> tuple[CanvasDocument, Layer]:
+        """Append a new Layer (Layer N+1) on top containing obj and make it the active layer."""
+        next_z = (
+            max((item.z_index for layer in self.layers for item in layer.objects), default=0) + 1
+        )
+        assigned_obj = obj.with_z_index(next_z) if obj.z_index <= 0 else obj
+
+        existing_ids = {layer.id for layer in self.layers}
+        next_num = len(self.layers) + 1
+        while f"layer-{next_num}" in existing_ids:
+            next_num += 1
+
+        new_layer = Layer(
+            id=f"layer-{next_num}",
+            name=layer_name.strip() if layer_name and layer_name.strip() else f"Layer {next_num}",
+            objects=(assigned_obj,),
+        )
+        updated_doc = replace(
+            self,
+            layers=(*self.layers, new_layer),
+            active_layer_id=new_layer.id,
+        )
+        return updated_doc, new_layer
 
     def move_object(self, object_id: str, new_position: Point) -> CanvasDocument:
         """Return a new CanvasDocument with the target object moved to new_position."""
@@ -275,3 +327,46 @@ class CanvasDocument:
                 sorted_layer_objs = sorted(layer.objects, key=lambda item: item.z_index)
                 result.extend(sorted_layer_objs)
         return tuple(result)
+
+    def toggle_base_image_visibility(self) -> CanvasDocument:
+        """Return a new CanvasDocument with Layer 0 (base screenshot) visibility flipped."""
+        return replace(self, base_image_visible=not self.base_image_visible)
+
+    def toggle_layer_visibility(self, layer_id: str) -> CanvasDocument:
+        """Return a new CanvasDocument with the target layer's visibility flipped."""
+        found = False
+        updated_layers: list[Layer] = []
+        for layer in self.layers:
+            if layer.id == layer_id:
+                updated_layers.append(replace(layer, visible=not layer.visible))
+                found = True
+            else:
+                updated_layers.append(layer)
+
+        if not found:
+            raise KeyError(f"Layer '{layer_id}' not found.")
+
+        return replace(self, layers=tuple(updated_layers))
+
+    def remove_layer(self, layer_id: str) -> CanvasDocument:
+        """Remove the target layer; if it was the last layer, keep a fresh empty Layer 1."""
+        remaining = [layer for layer in self.layers if layer.id != layer_id]
+        if len(remaining) == len(self.layers):
+            raise KeyError(f"Layer '{layer_id}' not found.")
+
+        if not remaining:
+            fallback = Layer(id="layer-1", name="Layer 1")
+            return replace(self, layers=(fallback,), active_layer_id=fallback.id)
+
+        next_active = (
+            self.active_layer_id
+            if any(layer.id == self.active_layer_id for layer in remaining)
+            else remaining[-1].id
+        )
+        return replace(self, layers=tuple(remaining), active_layer_id=next_active)
+
+    def set_active_layer(self, layer_id: str) -> CanvasDocument:
+        """Return a new CanvasDocument with active_layer_id updated to layer_id."""
+        if not any(layer.id == layer_id for layer in self.layers):
+            raise KeyError(f"Layer '{layer_id}' not found.")
+        return replace(self, active_layer_id=layer_id)

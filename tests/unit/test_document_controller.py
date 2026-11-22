@@ -7,6 +7,7 @@ from finecut.domain.models import (
     BaseImage,
     CanvasTool,
     FontFamily,
+    ImageObject,
     Point,
     StrokeColor,
     StrokeObject,
@@ -163,3 +164,58 @@ def test_document_controller_undo_redo_and_remove_object() -> None:
     controller.start_new_document(_sample_image())
     assert controller.can_undo is False
     assert controller.can_redo is False
+
+
+def test_document_controller_add_image_layer_move_remove_and_undo_redo() -> None:
+    """Verify add_image_layer creates Layer N+1 and integrates with move, remove, and undo/redo."""
+    controller = DocumentController()
+    cutout = BaseImage(width=80, height=60, png_bytes=b"\x89PNG\r\n\x1a\n")
+
+    with pytest.raises(RuntimeError, match="no document is loaded"):
+        controller.add_image_layer(cutout, Point(10.0, 10.0))
+
+    controller.start_new_document(_sample_image())
+    layer_2, img_obj = controller.add_image_layer(cutout, Point(15.0, 25.0))
+    assert layer_2.name == "Layer 2"
+    assert isinstance(img_obj, ImageObject)
+    assert img_obj.position == Point(15.0, 25.0)
+    assert controller.can_undo is True
+
+    updated = controller.move_object(img_obj.id, Point(90.0, 110.0))
+    assert updated.visible_objects()[0].position == Point(90.0, 110.0)
+
+    undone_move = controller.undo()
+    assert undone_move is not None
+    assert undone_move.visible_objects()[0].position == Point(15.0, 25.0)
+
+    undone_add = controller.undo()
+    assert undone_add is not None
+    assert len(undone_add.layers) == 1
+    assert undone_add.visible_objects() == ()
+
+    redone_add = controller.redo()
+    assert redone_add is not None
+    assert len(redone_add.layers) == 2
+    assert redone_add.layers[1].name == "Layer 2"
+
+
+def test_document_controller_layer_visibility_and_remove_layer_with_undo() -> None:
+    """Verify controller toggles base/layer visibility and removes layers with Undo/Redo."""
+    controller = DocumentController()
+    cutout = BaseImage(width=80, height=60, png_bytes=b"\x89PNG\r\n\x1a\n")
+
+    controller.start_new_document(_sample_image())
+    layer_2, _ = controller.add_image_layer(cutout, Point(10.0, 10.0))
+
+    doc = controller.toggle_base_image_visibility()
+    assert doc.base_image_visible is False
+
+    doc = controller.toggle_layer_visibility(layer_2.id)
+    assert doc.visible_objects() == ()
+
+    doc = controller.remove_layer(layer_2.id)
+    assert len(doc.layers) == 1
+
+    restored = controller.undo()
+    assert restored is not None
+    assert len(restored.layers) == 2
