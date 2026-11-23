@@ -457,6 +457,46 @@ def render_app_icon_pixmap(pixel_size: int = 64) -> QPixmap:
     return pixmap
 
 
+def create_insert_image_icon() -> QIcon:
+    """Render a crisp picture-frame with mountain/sun and '+' badge icon for Insert Image."""
+    pixmap, painter = _new_icon_canvas()
+
+    # Rounded image frame
+    painter.setPen(_round_pen(_STROKE_COLOR, 1.6))
+    painter.setBrush(_PAPER_FILL)
+    painter.drawRoundedRect(QRectF(3.5, 4.5, 14.5, 13.0), 2.0, 2.0)
+
+    # Sun dot
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(_ACCENT_FILL)
+    painter.drawEllipse(QPointF(7.5, 8.5), 1.4, 1.4)
+
+    # Mountain silhouette inside the frame
+    mountain = QPainterPath()
+    mountain.moveTo(4.8, 16.0)
+    mountain.lineTo(8.8, 11.5)
+    mountain.lineTo(11.6, 14.2)
+    mountain.lineTo(13.8, 12.0)
+    mountain.lineTo(16.6, 16.0)
+    mountain.closeSubpath()
+    painter.setBrush(_SOFT_SURFACE_FILL)
+    painter.setPen(_round_pen(_STROKE_COLOR, 1.2))
+    painter.drawPath(mountain)
+
+    # Blue circular '+' badge at bottom-right
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(_ACCENT_FILL)
+    painter.drawEllipse(QPointF(17.5, 17.0), 4.2, 4.2)
+
+    plus_pen = _round_pen(_PAPER_FILL, 1.6)
+    painter.setPen(plus_pen)
+    painter.drawLine(QPointF(17.5, 15.0), QPointF(17.5, 19.0))
+    painter.drawLine(QPointF(15.5, 17.0), QPointF(19.5, 17.0))
+
+    painter.end()
+    return QIcon(pixmap)
+
+
 def create_app_icon() -> QIcon:
     """Build a multi-resolution QIcon for the Finecut window title bar and taskbar."""
     icon = QIcon()

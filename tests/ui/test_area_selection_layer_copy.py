@@ -107,7 +107,7 @@ def test_right_click_inside_selection_layer_via_copy_copies_base_image_only(
     inside_event.setScreenPos(QPoint(80, 70))
     window.canvas_scene.contextMenuEvent(inside_event)
 
-    assert menu_actions == ["Layer via copy"]
+    assert "Layer via copy" in menu_actions
     assert window.canvas_scene.selection_rect is None
 
     doc = window.document_controller.current_document

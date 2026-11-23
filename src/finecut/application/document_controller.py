@@ -198,13 +198,54 @@ class DocumentController:
         self._record_snapshot(previous)
         return self._current_document
 
-    def toggle_base_image_visibility(self) -> CanvasDocument:
-        """Toggle visibility of Layer 0 (base screenshot) and record an undo snapshot."""
+    def replace_base_image(self, new_base_image: BaseImage) -> CanvasDocument:
+        """Replace Layer 0 base_image (e.g. after Remove Content) and record an undo snapshot."""
         if self._current_document is None:
-            raise RuntimeError("Cannot toggle base image visibility when no document is loaded.")
+            raise RuntimeError("Cannot replace base image when no document is loaded.")
 
         previous = self._current_document
-        self._current_document = previous.toggle_base_image_visibility()
+        self._current_document = previous.with_base_image(new_base_image)
+        self._record_snapshot(previous)
+        return self._current_document
+
+    def replace_image_object(self, object_id: str, new_image: BaseImage) -> CanvasDocument:
+        """Replace an ImageObject's raster image in-place and record an undo snapshot."""
+        if self._current_document is None:
+            raise RuntimeError("Cannot replace image object when no document is loaded.")
+
+        previous = self._current_document
+        self._current_document = previous.replace_image_object(object_id, new_image)
+        self._record_snapshot(previous)
+        return self._current_document
+
+    def resize_image_object(
+        self,
+        object_id: str,
+        new_position: Point,
+        display_width: float,
+        display_height: float,
+    ) -> CanvasDocument:
+        """Resize/reposition an ImageObject atomically and record an undo snapshot if changed."""
+        if self._current_document is None:
+            raise RuntimeError("Cannot resize image object when no document is loaded.")
+
+        previous = self._current_document
+        for obj in previous.visible_objects():
+            if (
+                isinstance(obj, ImageObject)
+                and obj.id == object_id
+                and obj.position == new_position
+                and obj.effective_width == display_width
+                and obj.effective_height == display_height
+            ):
+                return previous
+
+        self._current_document = previous.resize_image_object(
+            object_id,
+            new_position,
+            display_width,
+            display_height,
+        )
         self._record_snapshot(previous)
         return self._current_document
 

@@ -14,7 +14,13 @@ from finecut.domain.models import (
     StrokeObject,
     TextObject,
 )
-from finecut.domain.ports import ClipboardPort, ImageExporter, ScreenCapturer
+from finecut.domain.ports import (
+    ClipboardPort,
+    ContentRemover,
+    ImageExporter,
+    ImageLoader,
+    ScreenCapturer,
+)
 
 __all__ = [
     "BaseImage",
@@ -22,8 +28,10 @@ __all__ = [
     "CanvasObject",
     "CanvasTool",
     "ClipboardPort",
+    "ContentRemover",
     "FontFamily",
     "ImageExporter",
+    "ImageLoader",
     "ImageObject",
     "Layer",
     "Point",

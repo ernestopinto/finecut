@@ -1,4 +1,4 @@
-"""Right-side Layer Lane displaying stacked layers from Layer N down to Layer 0 - bck."""
+"""Right-side Layer Lane displaying stacked layers from Layer N down to Base Image."""
 
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPixmap
@@ -20,7 +20,6 @@ from finecut.ui.toolbar_icons import (
     create_eye_open_icon,
 )
 
-BASE_LAYER_KEY = "__base__"
 LAYER_LANE_WIDTH_PX = 212
 _THUMB_WIDTH_PX = 88
 _THUMB_HEIGHT_PX = 48
@@ -127,6 +126,7 @@ class LayerCardWidget(QFrame):
         *,
         is_visible: bool,
         is_active: bool,
+        allow_hide: bool = True,
         allow_delete: bool,
         parent: QWidget | None = None,
     ) -> None:
@@ -153,6 +153,11 @@ class LayerCardWidget(QFrame):
         self.title_label = QLabel(title, self)
         title_color = "#1F2937" if is_visible else "#9CA3AF"
         self.title_label.setStyleSheet(f"color: {title_color}; font-size: 11px; font-weight: 600;")
+        self.title_label.setToolTip(title)
+        self.title_label.setMaximumWidth(136)
+        metrics = self.title_label.fontMetrics()
+        elided_title = metrics.elidedText(title, Qt.TextElideMode.ElideRight, 134)
+        self.title_label.setText(elided_title)
         preview_col.addWidget(self.title_label)
 
         root_layout.addLayout(preview_col, 1)
@@ -162,18 +167,19 @@ class LayerCardWidget(QFrame):
         actions_col.setSpacing(4)
         actions_col.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
 
-        self.visibility_button = QPushButton(self)
-        self.visibility_button.setIcon(
-            create_eye_open_icon() if is_visible else create_eye_closed_icon()
-        )
-        self.visibility_button.setIconSize(QSize(16, 16))
-        self.visibility_button.setFixedSize(QSize(26, 26))
-        self.visibility_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.visibility_button.setStyleSheet(_ACTION_BUTTON_STYLE)
-        self.visibility_button.setAccessibleName(f"Toggle visibility for {title}")
-        self.visibility_button.setToolTip("Hide layer" if is_visible else "Show layer")
-        self.visibility_button.clicked.connect(lambda checked=False: self.visibility_toggled.emit())
-        actions_col.addWidget(self.visibility_button)
+        self.visibility_button: QPushButton | None = None
+        if allow_hide:
+            vis_btn = QPushButton(self)
+            vis_btn.setIcon(create_eye_open_icon() if is_visible else create_eye_closed_icon())
+            vis_btn.setIconSize(QSize(16, 16))
+            vis_btn.setFixedSize(QSize(26, 26))
+            vis_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            vis_btn.setStyleSheet(_ACTION_BUTTON_STYLE)
+            vis_btn.setAccessibleName(f"Toggle visibility for {title}")
+            vis_btn.setToolTip("Hide layer" if is_visible else "Show layer")
+            vis_btn.clicked.connect(lambda checked=False: self.visibility_toggled.emit())
+            actions_col.addWidget(vis_btn)
+            self.visibility_button = vis_btn
 
         self.delete_button: QPushButton | None = None
         if allow_delete:
@@ -203,9 +209,8 @@ class LayerCardWidget(QFrame):
 
 
 class LayerLaneWidget(QWidget):
-    """Right-side lane displaying stacked layers from Layer N at top to Layer 0 - bck at bottom."""
+    """Right-side lane displaying stacked layers from Layer N at top to Base Image at bottom."""
 
-    base_visibility_toggled = Signal()
     layer_visibility_toggled = Signal(str)
     layer_delete_requested = Signal(str)
     layer_selected = Signal(str)
@@ -268,45 +273,34 @@ class LayerLaneWidget(QWidget):
             return
 
         ordered: list[str] = []
+        base_layer_id = document.layers[0].id
+        base_thumb = _render_pixmap_thumbnail(base_image_to_pixmap(document.base_image))
 
-        # Photoshop stacking order: highest layer (Layer N) at top down to Layer 1
+        # Photoshop stacking order: highest layer (Layer N) at top down to Base Image at bottom
         for layer in reversed(document.layers):
+            is_base = layer.id == base_layer_id
             card = LayerCardWidget(
                 layer_key=layer.id,
                 title=layer.name,
-                thumbnail=_render_layer_thumbnail(layer),
-                is_visible=layer.visible,
+                thumbnail=base_thumb if is_base else _render_layer_thumbnail(layer),
+                is_visible=True if is_base else layer.visible,
                 is_active=(layer.id == document.active_layer_id),
-                allow_delete=True,
+                allow_hide=not is_base,
+                allow_delete=not is_base,
                 parent=self._cards_container,
             )
             layer_id = layer.id
-            card.visibility_toggled.connect(
-                lambda lid=layer_id: self.layer_visibility_toggled.emit(lid)
-            )
-            card.delete_requested.connect(
-                lambda lid=layer_id: self.layer_delete_requested.emit(lid)
-            )
+            if not is_base:
+                card.visibility_toggled.connect(
+                    lambda lid=layer_id: self.layer_visibility_toggled.emit(lid)
+                )
+                card.delete_requested.connect(
+                    lambda lid=layer_id: self.layer_delete_requested.emit(lid)
+                )
             card.card_clicked.connect(lambda lid=layer_id: self.layer_selected.emit(lid))
             self._cards_layout.insertWidget(self._cards_layout.count() - 1, card)
             self._layer_cards[layer.id] = card
             ordered.append(layer.id)
-
-        # Layer 0 - bck (original screenshot) fixed at the bottom without a delete basket
-        base_thumb = _render_pixmap_thumbnail(base_image_to_pixmap(document.base_image))
-        base_card = LayerCardWidget(
-            layer_key=BASE_LAYER_KEY,
-            title="Layer 0 - bck",
-            thumbnail=base_thumb,
-            is_visible=document.base_image_visible,
-            is_active=False,
-            allow_delete=False,
-            parent=self._cards_container,
-        )
-        base_card.visibility_toggled.connect(self.base_visibility_toggled.emit)
-        self._cards_layout.insertWidget(self._cards_layout.count() - 1, base_card)
-        self._layer_cards[BASE_LAYER_KEY] = base_card
-        ordered.append(BASE_LAYER_KEY)
 
         self._ordered_keys = tuple(ordered)
 

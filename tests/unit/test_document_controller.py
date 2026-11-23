@@ -42,7 +42,7 @@ def test_document_controller_lifecycle() -> None:
     assert controller.current_document == document
     assert document.base_image == sample_image
     assert len(document.layers) == 1
-    assert document.layers[0].name == "Layer 1"
+    assert document.layers[0].name == "Base Image"
 
 
 def test_document_controller_add_and_move_strokes_in_three_colors() -> None:
@@ -200,15 +200,12 @@ def test_document_controller_add_image_layer_move_remove_and_undo_redo() -> None
 
 
 def test_document_controller_layer_visibility_and_remove_layer_with_undo() -> None:
-    """Verify controller toggles base/layer visibility and removes layers with Undo/Redo."""
+    """Verify controller toggles non-base layer visibility and removes layers with Undo/Redo."""
     controller = DocumentController()
     cutout = BaseImage(width=80, height=60, png_bytes=b"\x89PNG\r\n\x1a\n")
 
     controller.start_new_document(_sample_image())
     layer_2, _ = controller.add_image_layer(cutout, Point(10.0, 10.0))
-
-    doc = controller.toggle_base_image_visibility()
-    assert doc.base_image_visible is False
 
     doc = controller.toggle_layer_visibility(layer_2.id)
     assert doc.visible_objects() == ()

@@ -1,4 +1,4 @@
-"""UI tests for the right-side Layer Lane (Layer N down to Layer 0 - bck)."""
+"""UI tests for the right-side Layer Lane (Layer N down to Base Image)."""
 
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QColor, QPainter, QPixmap
@@ -7,7 +7,6 @@ from pytestqt.qtbot import QtBot
 
 from finecut.domain.models import BaseImage
 from finecut.infrastructure.screen_capturer import base_image_to_pixmap, pixmap_to_base_image
-from finecut.ui.layer_lane import BASE_LAYER_KEY
 from finecut.ui.main_window import FinecutMainWindow
 from tests.ui.test_main_window import FakeScreenCapturer
 
@@ -30,8 +29,10 @@ def _drag_scene(window: FinecutMainWindow, start: QPointF, end: QPointF) -> None
     QTest.mouseRelease(viewport, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, p_end)
 
 
-def test_layer_lane_stacks_top_to_bottom_and_omits_basket_on_layer_0(qtbot: QtBot) -> None:
-    """Verify Layer Lane sits on the right, stacks Layer N..Layer 0 - bck, and hides L0 basket."""
+def test_layer_lane_stacks_top_to_bottom_and_locks_base_image_visibility_and_delete(
+    qtbot: QtBot,
+) -> None:
+    """Verify Layer Lane stacks Layer N..Base Image and omits eye/basket on Base Image."""
     window = FinecutMainWindow(screen_capturer=FakeScreenCapturer(400, 300))
     qtbot.addWidget(window)
     window.resize(860, 520)
@@ -43,27 +44,29 @@ def test_layer_lane_stacks_top_to_bottom_and_omits_basket_on_layer_0(qtbot: QtBo
     assert window.layer_lane.isVisible() is True
     assert window.layer_lane.x() >= window.canvas_view.x() + window.canvas_view.width() - 2
 
-    # Initial order: Layer 1 at top, Layer 0 - bck at bottom
-    assert list(window.layer_lane.ordered_layer_keys) == ["layer-1", BASE_LAYER_KEY]
-    base_card = window.layer_lane.layer_cards[BASE_LAYER_KEY]
-    assert base_card.title_label.text() == "Layer 0 - bck"
+    # Initial state: single fused "Base Image" layer with no hide or delete buttons
+    assert list(window.layer_lane.ordered_layer_keys) == ["layer-1"]
+    base_card = window.layer_lane.layer_cards["layer-1"]
+    assert base_card.title_label.text() == "Base Image"
+    assert base_card.visibility_button is None
     assert base_card.delete_button is None
     assert base_card.thumbnail_label.pixmap().isNull() is False
 
-    # Create Layer 2 via copy -> Layer 2 stacks above Layer 1 and Layer 0 - bck
+    # Create Layer 2 via copy -> Layer 2 stacks above Base Image
     window.area_selection_tool_button.click()
     _drag_scene(window, QPointF(40.0, 40.0), QPointF(120.0, 100.0))
     assert window.canvas_scene.trigger_layer_via_copy() is True
 
-    assert list(window.layer_lane.ordered_layer_keys) == ["layer-2", "layer-1", BASE_LAYER_KEY]
+    assert list(window.layer_lane.ordered_layer_keys) == ["layer-2", "layer-1"]
     layer_2_card = window.layer_lane.layer_cards["layer-2"]
     assert layer_2_card.title_label.text() == "Layer 2"
+    assert layer_2_card.visibility_button is not None
     assert layer_2_card.delete_button is not None
     assert layer_2_card.thumbnail_label.pixmap().isNull() is False
 
 
 def test_layer_lane_eye_toggle_and_basket_delete_sync_with_canvas_and_undo(qtbot: QtBot) -> None:
-    """Verify Eye hides/shows Layer 0 and Layer 2 on canvas/export, and Basket deletes Layer 2."""
+    """Verify Eye hides/shows Layer 2 on canvas/export, and Basket deletes Layer 2 with Undo."""
     window = FinecutMainWindow(screen_capturer=FakeScreenCapturer(400, 300))
     qtbot.addWidget(window)
     window.resize(860, 520)
@@ -81,24 +84,18 @@ def test_layer_lane_eye_toggle_and_basket_delete_sync_with_canvas_and_undo(qtbot
     check_x = round(moved_item.pos().x() + 40)
     check_y = round(moved_item.pos().y() + 30)
 
-    # Toggle Layer 0 - bck eye off -> base pixmap is hidden
-    window.layer_lane.layer_cards[BASE_LAYER_KEY].visibility_button.click()
-    assert window.canvas_scene.base_pixmap_item is not None
-    assert window.canvas_scene.base_pixmap_item.isVisible() is False
-
-    # Undo restores Layer 0 - bck visibility
-    assert window.undo_action() is True
-    assert window.canvas_scene.base_pixmap_item is not None
-    assert window.canvas_scene.base_pixmap_item.isVisible() is True
-
     # Toggle Layer 2 eye off -> hidden from scene and flattened export
-    window.layer_lane.layer_cards["layer-2"].visibility_button.click()
+    vis_btn = window.layer_lane.layer_cards["layer-2"].visibility_button
+    assert vis_btn is not None
+    vis_btn.click()
     assert len(window.canvas_scene.image_items) == 0
     hidden_export = base_image_to_pixmap(window.canvas_scene.render_flattened_image()).toImage()
     assert hidden_export.pixelColor(check_x, check_y).name().upper() == "#FFFFFF"
 
     # Toggle Layer 2 eye back on -> visible again in scene and flattened export
-    window.layer_lane.layer_cards["layer-2"].visibility_button.click()
+    vis_btn_after = window.layer_lane.layer_cards["layer-2"].visibility_button
+    assert vis_btn_after is not None
+    vis_btn_after.click()
     assert len(window.canvas_scene.image_items) == 1
     shown_export = base_image_to_pixmap(window.canvas_scene.render_flattened_image()).toImage()
     assert shown_export.pixelColor(check_x, check_y).name().upper() == "#22B14C"

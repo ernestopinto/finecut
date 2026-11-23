@@ -184,14 +184,14 @@ def test_image_object_and_add_layer_with_object_creates_layer_n_plus_1() -> None
 
 
 def test_canvas_document_layer_visibility_activation_and_removal() -> None:
-    """Verify base/layer visibility toggles, active layer switching, and layer deletion."""
+    """Verify Base Image cannot be hidden, Layer 2 toggles/removes, and active layer switches."""
     base = _sample_base_image()
     cutout = BaseImage(width=80, height=50, png_bytes=b"\x89PNG\r\n\x1a\n")
     doc = CanvasDocument.from_base_image(base)
-    assert doc.base_image_visible is True
+    assert doc.layers[0].name == "Base Image"
 
-    doc = doc.toggle_base_image_visibility()
-    assert doc.base_image_visible is False
+    with pytest.raises(ValueError, match="Cannot hide the Base Image layer"):
+        doc.toggle_layer_visibility("layer-1")
 
     doc, layer_2 = doc.add_layer_with_object(ImageObject(id="img-1", image=cutout))
     assert len(doc.visible_objects()) == 1
@@ -205,10 +205,11 @@ def test_canvas_document_layer_visibility_activation_and_removal() -> None:
     doc = doc.remove_layer(layer_2.id)
     assert [layer.id for layer in doc.layers] == ["layer-1"]
 
-    # Removing the final layer resets cleanly to a fresh empty Layer 1
+    # Removing the final layer resets cleanly to a fresh empty Base Image layer
     doc = doc.remove_layer("layer-1")
     assert len(doc.layers) == 1
     assert doc.layers[0].id == "layer-1"
+    assert doc.layers[0].name == "Base Image"
     assert doc.layers[0].objects == ()
 
 

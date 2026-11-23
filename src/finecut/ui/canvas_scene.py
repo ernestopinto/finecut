@@ -45,8 +45,10 @@ class BlueprintCanvasScene(QGraphicsScene):
     stroke_completed = Signal(object)
     text_committed = Signal(str, object)
     object_moved = Signal(str, object)
+    image_resized = Signal(str, object, float, float)
     object_selected = Signal(str)
     layer_via_copy_requested = Signal(object)
+    remove_content_requested = Signal(object)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -163,7 +165,6 @@ class BlueprintCanvasScene(QGraphicsScene):
         item.setZValue(BASE_IMAGE_Z_VALUE)
         item.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, False)
         item.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, False)
-        item.setVisible(document.base_image_visible)
         self._base_pixmap_item = item
 
         logical_size = pixmap.deviceIndependentSize()
@@ -194,8 +195,12 @@ class BlueprintCanvasScene(QGraphicsScene):
         return text_item
 
     def add_image_item(self, image_obj: ImageObject) -> ImageGraphicsItem:
-        """Create and add a movable ImageGraphicsItem to the scene for a domain ImageObject."""
-        image_item = ImageGraphicsItem(image_obj, on_moved=self._notify_object_moved)
+        """Create and add a movable/resizable ImageGraphicsItem for a domain ImageObject."""
+        image_item = ImageGraphicsItem(
+            image_obj,
+            on_moved=self._notify_object_moved,
+            on_resized=self._notify_image_resized,
+        )
         image_item.set_movable_interactive(self._active_tool == CanvasTool.MOVE)
         self.addItem(image_item)
         self._image_items[image_obj.id] = image_item
@@ -249,15 +254,15 @@ class BlueprintCanvasScene(QGraphicsScene):
         self._selection_origin = None
         self._selection_rect = None
 
-    def trigger_layer_via_copy(self) -> bool:
-        """Emit layer_via_copy_requested for the active selection rectangle and clear marquee."""
+    def _consume_selection_rect(self) -> Rect | None:
+        """Clamp active selection to scene bounds, clear the marquee, and return a domain Rect."""
         if self._selection_rect is None or not self.has_base_image:
-            return False
+            return None
 
         bounded = self._selection_rect.intersected(self.sceneRect())
         if bounded.width() < 1.0 or bounded.height() < 1.0:
             self.clear_area_selection()
-            return False
+            return None
 
         scene_w = max(1, round(self.sceneRect().width()))
         scene_h = max(1, round(self.sceneRect().height()))
@@ -267,7 +272,22 @@ class BlueprintCanvasScene(QGraphicsScene):
         height = max(1, min(scene_h - y, round(bounded.height())))
 
         self.clear_area_selection()
-        self.layer_via_copy_requested.emit(Rect(x=x, y=y, width=width, height=height))
+        return Rect(x=x, y=y, width=width, height=height)
+
+    def trigger_layer_via_copy(self) -> bool:
+        """Emit layer_via_copy_requested for the active selection rectangle and clear marquee."""
+        rect = self._consume_selection_rect()
+        if rect is None:
+            return False
+        self.layer_via_copy_requested.emit(rect)
+        return True
+
+    def trigger_remove_content(self) -> bool:
+        """Emit remove_content_requested for the active selection rectangle and clear marquee."""
+        rect = self._consume_selection_rect()
+        if rect is None:
+            return False
+        self.remove_content_requested.emit(rect)
         return True
 
     def clear_active_interaction(self) -> None:
@@ -312,6 +332,15 @@ class BlueprintCanvasScene(QGraphicsScene):
 
     def _notify_object_moved(self, object_id: str, new_position: Point) -> None:
         self.object_moved.emit(object_id, new_position)
+
+    def _notify_image_resized(
+        self,
+        object_id: str,
+        new_position: Point,
+        display_width: float,
+        display_height: float,
+    ) -> None:
+        self.image_resized.emit(object_id, new_position, display_width, display_height)
 
     def _stroke_item_at(self, scene_pos: QPointF) -> StrokeGraphicsItem | None:
         for item in self.items(scene_pos):
@@ -496,6 +525,8 @@ class BlueprintCanvasScene(QGraphicsScene):
         menu = QMenu()
         layer_via_copy_action = menu.addAction("Layer via copy")
         layer_via_copy_action.triggered.connect(lambda checked=False: self.trigger_layer_via_copy())
+        remove_content_action = menu.addAction("Remove Content")
+        remove_content_action.triggered.connect(lambda checked=False: self.trigger_remove_content())
         return menu
 
     @staticmethod
