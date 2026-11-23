@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPainterPathStroker, QPen
 from PySide6.QtWidgets import (
     QGraphicsItem,
@@ -15,6 +15,12 @@ from PySide6.QtWidgets import (
 from finecut.domain.models import Point, StrokeColor, StrokeObject
 
 HIT_TEST_PADDING_PX = 12.0
+SELECTION_HIGHLIGHT_OFFSET_PX = 3.0
+SELECTION_HIGHLIGHT_PEN_WIDTH_PX = 1.0
+# Extra margin beyond the highlight rect so antialiased border pixels stay inside boundingRect().
+SELECTION_HIGHLIGHT_MARGIN_PX = (
+    SELECTION_HIGHLIGHT_OFFSET_PX + SELECTION_HIGHLIGHT_PEN_WIDTH_PX + 1.0
+)
 
 
 def smooth_points(points: tuple[Point, ...], passes: int = 2) -> tuple[Point, ...]:
@@ -145,6 +151,15 @@ class StrokeGraphicsItem(QGraphicsPathItem):
         stroker.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         return stroker.createStroke(self.path())
 
+    def boundingRect(self) -> QRectF:
+        """Include selection highlight padding so Qt repaints the full outline when moved."""
+        return super().boundingRect().adjusted(
+            -SELECTION_HIGHLIGHT_MARGIN_PX,
+            -SELECTION_HIGHLIGHT_MARGIN_PX,
+            SELECTION_HIGHLIGHT_MARGIN_PX,
+            SELECTION_HIGHLIGHT_MARGIN_PX,
+        )
+
     def paint(
         self,
         painter: QPainter,
@@ -157,9 +172,19 @@ class StrokeGraphicsItem(QGraphicsPathItem):
         painter.drawPath(self.path())
 
         if self.isSelected():
-            highlight_pen = QPen(QColor("#1E88E5"), 1.0, Qt.PenStyle.DashLine)
+            highlight_pen = QPen(
+                QColor("#1E88E5"),
+                SELECTION_HIGHLIGHT_PEN_WIDTH_PX,
+                Qt.PenStyle.DashLine,
+            )
             painter.setPen(highlight_pen)
-            painter.drawRect(self.boundingRect().adjusted(-3.0, -3.0, 3.0, 3.0))
+            highlight_rect = super().boundingRect().adjusted(
+                -SELECTION_HIGHLIGHT_OFFSET_PX,
+                -SELECTION_HIGHLIGHT_OFFSET_PX,
+                SELECTION_HIGHLIGHT_OFFSET_PX,
+                SELECTION_HIGHLIGHT_OFFSET_PX,
+            )
+            painter.drawRect(highlight_rect)
 
     def mousePressEvent(self, event: QGraphicsSceneMouseEvent) -> None:
         if self._is_move_enabled and event.button() == Qt.MouseButton.LeftButton:

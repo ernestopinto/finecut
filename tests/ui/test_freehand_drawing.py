@@ -7,7 +7,12 @@ from pytestqt.qtbot import QtBot
 
 from finecut.domain.models import BaseImage, Point, StrokeColor, StrokeObject
 from finecut.infrastructure.screen_capturer import pixmap_to_base_image
-from finecut.ui.items.stroke_item import build_painter_path, smooth_points
+from finecut.ui.items.stroke_item import (
+    SELECTION_HIGHLIGHT_OFFSET_PX,
+    StrokeGraphicsItem,
+    build_painter_path,
+    smooth_points,
+)
 from finecut.ui.main_window import FinecutMainWindow
 from tests.ui.test_main_window import FakeScreenCapturer
 
@@ -224,3 +229,44 @@ def test_stroke_path_uses_smooth_quadratic_bezier_and_reduces_staircase_jitter()
     assert QPainterPath.ElementType.CurveToElement in element_types
     end_el = path.elementAt(path.elementCount() - 1)
     assert (end_el.x, end_el.y) == (12.0, 12.0)
+
+
+def test_stroke_bounding_rect_contains_selection_highlight_and_leaves_no_ghost_trail(
+    qtbot: QtBot,
+) -> None:
+    """Verify StrokeGraphicsItem.boundingRect() covers its selection highlight to prevent trails."""
+    window = _load_window_with_crop(qtbot)
+    viewport = window.canvas_view.viewport()
+
+    stroke = StrokeObject(
+        id="stroke-ghost-check",
+        points=(Point(50.0, 50.0), Point(110.0, 110.0)),
+        color=StrokeColor.RED,
+        stroke_width=3.0,
+        position=Point(0.0, 0.0),
+        z_index=1,
+    )
+    stroke_item = window.canvas_scene.add_stroke_item(stroke)
+    base_rect = super(StrokeGraphicsItem, stroke_item).boundingRect()
+    highlight_rect = base_rect.adjusted(
+        -SELECTION_HIGHLIGHT_OFFSET_PX,
+        -SELECTION_HIGHLIGHT_OFFSET_PX,
+        SELECTION_HIGHLIGHT_OFFSET_PX,
+        SELECTION_HIGHLIGHT_OFFSET_PX,
+    )
+    assert stroke_item.boundingRect().contains(highlight_rect)
+
+    window.move_tool_button.click()
+    stroke_item.setSelected(True)
+    qtbot.waitExposed(window)
+    old_highlight_corner = window.canvas_view.mapFromScene(
+        stroke_item.mapToScene(highlight_rect.topLeft())
+    )
+
+    # Move the selected stroke far away and verify the old highlight area repaints cleanly to white
+    stroke_item.setPos(220.0, 160.0)
+    viewport.repaint()
+
+    grabbed = viewport.grab().toImage()
+    pixel_color = grabbed.pixelColor(old_highlight_corner)
+    assert pixel_color == QColor("#FFFFFF")
