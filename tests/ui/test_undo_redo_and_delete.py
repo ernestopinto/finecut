@@ -61,20 +61,21 @@ def test_undo_and_redo_toolbar_buttons_restore_strokes_and_texts(qtbot: QtBot) -
     assert window.redo_button.isEnabled() is False
 
 
-def test_delete_selected_stroke_and_text_and_escape_clears_move_mode(qtbot: QtBot) -> None:
-    """Verify deleting a move-enabled stroke or selected text object, Undo restore, and Escape."""
+def test_delete_selected_stroke_and_text_and_escape_clears_selection(qtbot: QtBot) -> None:
+    """Verify deleting a selected stroke or text object in Move mode, Undo restore, and Escape."""
     window = _load_window_with_crop(qtbot)
 
     assert window.delete_selected_objects() == 0
-    assert "Select a drawing" in window.statusBar().currentMessage()
+    assert "Move tool" in window.statusBar().currentMessage()
 
     window._on_stroke_completed((Point(40.0, 40.0), Point(160.0, 40.0)))
     window._on_text_committed("Delete Me", Point(80.0, 120.0))
     assert len(window.canvas_scene.stroke_items) == 1
     assert len(window.canvas_scene.text_items) == 1
 
+    window.move_tool_button.click()
     stroke_item = next(iter(window.canvas_scene.stroke_items.values()))
-    stroke_item.enable_move_mode()
+    window.canvas_scene.select_object(stroke_item.stroke_id)
     assert window.canvas_scene.selected_object_ids() == (stroke_item.stroke_id,)
 
     esc_event = QKeyEvent(
@@ -83,17 +84,17 @@ def test_delete_selected_stroke_and_text_and_escape_clears_move_mode(qtbot: QtBo
         Qt.KeyboardModifier.NoModifier,
     )
     window.canvas_scene.keyPressEvent(esc_event)
-    assert stroke_item.is_move_enabled is False
+    assert stroke_item.isSelected() is False
     assert window.canvas_scene.selected_object_ids() == ()
 
-    stroke_item.enable_move_mode()
+    window.canvas_scene.select_object(stroke_item.stroke_id)
     window.delete_button.click()
     assert len(window.canvas_scene.stroke_items) == 0
     assert len(window.canvas_scene.text_items) == 1
     assert "Deleted 1 object(s)." in window.statusBar().currentMessage()
 
     text_item = next(iter(window.canvas_scene.text_items.values()))
-    text_item.setSelected(True)
+    window.canvas_scene.select_object(text_item.text_id)
     assert window.canvas_scene.selected_object_ids() == (text_item.text_id,)
 
     window.delete_button.click()

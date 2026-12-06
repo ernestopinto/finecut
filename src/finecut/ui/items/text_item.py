@@ -42,9 +42,8 @@ class TextGraphicsItem(QGraphicsTextItem):
         self.setZValue(float(text_obj.z_index))
 
         self.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
-        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, True)
-        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, True)
-        self.setCursor(Qt.CursorShape.SizeAllCursor)
+        self._is_movable_interactive = False
+        self.set_movable_interactive(False)
 
     @property
     def text_id(self) -> str:
@@ -61,7 +60,23 @@ class TextGraphicsItem(QGraphicsTextItem):
         """Return the StrokeColor of this text object."""
         return self._text_color
 
+    def set_movable_interactive(self, enabled: bool) -> None:
+        """Enable or disable selection and dragging (active only with the Move tool)."""
+        self._is_movable_interactive = enabled
+        if not enabled:
+            self.setSelected(False)
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, enabled)
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, enabled)
+        if enabled:
+            self.setCursor(Qt.CursorShape.SizeAllCursor)
+        else:
+            self.unsetCursor()
+        self.update()
+
     def mousePressEvent(self, event: QGraphicsSceneMouseEvent) -> None:
+        if not self._is_movable_interactive:
+            event.ignore()
+            return
         if event.button() == Qt.MouseButton.LeftButton:
             scene = self.scene()
             if scene is not None:
@@ -73,6 +88,9 @@ class TextGraphicsItem(QGraphicsTextItem):
             self.setSelected(True)
 
     def mouseReleaseEvent(self, event: QGraphicsSceneMouseEvent) -> None:
+        if not self._is_movable_interactive:
+            event.ignore()
+            return
         super().mouseReleaseEvent(event)
         if event.button() == Qt.MouseButton.LeftButton and self._on_moved is not None:
             pos = self.pos()

@@ -31,6 +31,7 @@ def test_main_window_displays_new_snip_button_and_launches_overlay(qtbot: QtBot)
     assert window.windowTitle() == "Finecut"
     icon_buttons = (
         (window.new_snip_button, "New Snip"),
+        (window.move_tool_button, "Move"),
         (window.area_selection_tool_button, "Area Selection"),
         (window.draw_tool_button, "Draw"),
         (window.text_tool_button, "Text"),
@@ -63,8 +64,10 @@ def test_toolbar_area_selection_tool_and_right_aligned_actions(qtbot: QtBot) -> 
     window.show()
     qtbot.waitExposed(window)
 
-    assert window.new_snip_button.x() < window.area_selection_tool_button.x()
+    assert window.new_snip_button.x() < window.move_tool_button.x()
+    assert window.move_tool_button.x() < window.area_selection_tool_button.x()
     assert window.area_selection_tool_button.x() < window.draw_tool_button.x()
+    assert window.draw_tool_button.isChecked() is True
 
     # Expanding spacer pushes Undo..Save cleanly to the right edge of the toolbar
     gap_before_actions = window.undo_button.x() - (
@@ -73,8 +76,13 @@ def test_toolbar_area_selection_tool_and_right_aligned_actions(qtbot: QtBot) -> 
     assert gap_before_actions > 100
     assert window.save_button.x() + window.save_button.width() > window.width() - 30
 
+    window.move_tool_button.click()
+    assert window.move_tool_button.isChecked() is True
+    assert window.document_controller.active_tool.value == CanvasTool.MOVE.value
+    assert window.canvas_scene.active_tool.value == CanvasTool.MOVE.value
+
     window.area_selection_tool_button.click()
     assert window.area_selection_tool_button.isChecked() is True
     assert window.draw_tool_button.isChecked() is False
-    assert window.document_controller.active_tool == CanvasTool.AREA_SELECT
-    assert window.canvas_scene.active_tool == CanvasTool.AREA_SELECT
+    assert window.document_controller.active_tool.value == CanvasTool.AREA_SELECT.value
+    assert window.canvas_scene.active_tool.value == CanvasTool.AREA_SELECT.value

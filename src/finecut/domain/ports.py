@@ -28,3 +28,17 @@ class ImageExporter(Protocol):
 
     def save_image(self, image: BaseImage, file_path: Path) -> None:
         """Write the flattened blueprint image to disk (PNG or JPEG)."""
+
+
+class ContentRemover(Protocol):
+    """Port interface for content-aware removal of a rectangular region from an image."""
+
+    def remove_content(self, source: BaseImage, region: Rect) -> BaseImage:
+        """Fill `region` (logical coords) using surrounding pixels and return the updated image."""
+
+
+class ImageLoader(Protocol):
+    """Port interface for loading a flat raster image file from disk into a BaseImage."""
+
+    def load_image(self, file_path: Path) -> BaseImage:
+        """Validate format and decode an image file into an immutable BaseImage."""

@@ -11,6 +11,7 @@ _SELECTION_TINT_FILL = QColor("#DBEAFE")
 _PAPER_FILL = QColor("#FFFFFF")
 _SOFT_SURFACE_FILL = QColor("#E5E7EB")
 _FLOPPY_BODY_FILL = QColor("#4B5563")
+_MUTED_STROKE_COLOR = QColor("#9CA3AF")
 
 
 def _new_icon_canvas() -> tuple[QPixmap, QPainter]:
@@ -69,6 +70,35 @@ def create_new_icon() -> QIcon:
         painter.drawLine(QPointF(d1, bottom), QPointF(d2, bottom))
         painter.drawLine(QPointF(left, d1), QPointF(left, d2))
         painter.drawLine(QPointF(right, d1), QPointF(right, d2))
+
+    painter.end()
+    return QIcon(pixmap)
+
+
+def create_move_icon() -> QIcon:
+    """Render a crisp 4-way directional arrows icon for the Move tool."""
+    pixmap, painter = _new_icon_canvas()
+
+    painter.setPen(_round_pen(_STROKE_COLOR, 1.8))
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+
+    # Vertical and horizontal center axes
+    painter.drawLine(QPointF(12.0, 3.8), QPointF(12.0, 20.2))
+    painter.drawLine(QPointF(3.8, 12.0), QPointF(20.2, 12.0))
+
+    # Four directional arrowheads (N, S, W, E)
+    arrowheads = (
+        (QPointF(9.2, 6.4), QPointF(12.0, 3.4), QPointF(14.8, 6.4)),
+        (QPointF(9.2, 17.6), QPointF(12.0, 20.6), QPointF(14.8, 17.6)),
+        (QPointF(6.4, 9.2), QPointF(3.4, 12.0), QPointF(6.4, 14.8)),
+        (QPointF(17.6, 9.2), QPointF(20.6, 12.0), QPointF(17.6, 14.8)),
+    )
+    for p1, p2, p3 in arrowheads:
+        head = QPainterPath()
+        head.moveTo(p1)
+        head.lineTo(p2)
+        head.lineTo(p3)
+        painter.drawPath(head)
 
     painter.end()
     return QIcon(pixmap)
@@ -262,6 +292,51 @@ def create_delete_icon() -> QIcon:
     return QIcon(pixmap)
 
 
+def create_eye_open_icon() -> QIcon:
+    """Render a crisp open Eye icon indicating a visible layer."""
+    pixmap, painter = _new_icon_canvas()
+
+    eye_outline = QPainterPath()
+    eye_outline.moveTo(2.5, 12.0)
+    eye_outline.cubicTo(5.5, 6.2, 18.5, 6.2, 21.5, 12.0)
+    eye_outline.cubicTo(18.5, 17.8, 5.5, 17.8, 2.5, 12.0)
+    eye_outline.closeSubpath()
+
+    painter.setPen(_round_pen(_STROKE_COLOR, 1.7))
+    painter.setBrush(_PAPER_FILL)
+    painter.drawPath(eye_outline)
+
+    painter.setPen(_round_pen(_STROKE_COLOR, 1.4))
+    painter.setBrush(_STROKE_COLOR)
+    painter.drawEllipse(QPointF(12.0, 12.0), 2.7, 2.7)
+
+    painter.end()
+    return QIcon(pixmap)
+
+
+def create_eye_closed_icon() -> QIcon:
+    """Render a muted slashed Eye icon indicating a hidden layer."""
+    pixmap, painter = _new_icon_canvas()
+
+    eye_outline = QPainterPath()
+    eye_outline.moveTo(2.5, 12.0)
+    eye_outline.cubicTo(5.5, 6.8, 18.5, 6.8, 21.5, 12.0)
+    eye_outline.cubicTo(18.5, 17.2, 5.5, 17.2, 2.5, 12.0)
+    eye_outline.closeSubpath()
+
+    painter.setPen(_round_pen(_MUTED_STROKE_COLOR, 1.6))
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawPath(eye_outline)
+
+    painter.drawEllipse(QPointF(12.0, 12.0), 2.4, 2.4)
+
+    painter.setPen(_round_pen(_MUTED_STROKE_COLOR, 1.9))
+    painter.drawLine(QPointF(4.2, 19.2), QPointF(19.8, 4.8))
+
+    painter.end()
+    return QIcon(pixmap)
+
+
 def create_copy_icon() -> QIcon:
     """Render a classic overlapping two-page Copy icon."""
     pixmap, painter = _new_icon_canvas()
@@ -380,6 +455,46 @@ def render_app_icon_pixmap(pixel_size: int = 64) -> QPixmap:
 
     painter.end()
     return pixmap
+
+
+def create_insert_image_icon() -> QIcon:
+    """Render a crisp picture-frame with mountain/sun and '+' badge icon for Insert Image."""
+    pixmap, painter = _new_icon_canvas()
+
+    # Rounded image frame
+    painter.setPen(_round_pen(_STROKE_COLOR, 1.6))
+    painter.setBrush(_PAPER_FILL)
+    painter.drawRoundedRect(QRectF(3.5, 4.5, 14.5, 13.0), 2.0, 2.0)
+
+    # Sun dot
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(_ACCENT_FILL)
+    painter.drawEllipse(QPointF(7.5, 8.5), 1.4, 1.4)
+
+    # Mountain silhouette inside the frame
+    mountain = QPainterPath()
+    mountain.moveTo(4.8, 16.0)
+    mountain.lineTo(8.8, 11.5)
+    mountain.lineTo(11.6, 14.2)
+    mountain.lineTo(13.8, 12.0)
+    mountain.lineTo(16.6, 16.0)
+    mountain.closeSubpath()
+    painter.setBrush(_SOFT_SURFACE_FILL)
+    painter.setPen(_round_pen(_STROKE_COLOR, 1.2))
+    painter.drawPath(mountain)
+
+    # Blue circular '+' badge at bottom-right
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(_ACCENT_FILL)
+    painter.drawEllipse(QPointF(17.5, 17.0), 4.2, 4.2)
+
+    plus_pen = _round_pen(_PAPER_FILL, 1.6)
+    painter.setPen(plus_pen)
+    painter.drawLine(QPointF(17.5, 15.0), QPointF(17.5, 19.0))
+    painter.drawLine(QPointF(15.5, 17.0), QPointF(19.5, 17.0))
+
+    painter.end()
+    return QIcon(pixmap)
 
 
 def create_app_icon() -> QIcon:

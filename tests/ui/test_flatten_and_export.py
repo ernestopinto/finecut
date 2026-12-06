@@ -79,8 +79,9 @@ def test_flatten_copy_to_clipboard_and_save_png_and_jpg(
         stroke_width=4.0,
     )
     stroke_item = window.canvas_scene.add_stroke_item(stroke)
-    stroke_item.enable_move_mode()
-    assert stroke_item.is_move_enabled is True
+    window.move_tool_button.click()
+    window.canvas_scene.select_object(stroke.id)
+    assert stroke_item.isSelected() is True
 
     text_obj = window.document_controller.add_text(
         text="Submit Form",
@@ -91,7 +92,7 @@ def test_flatten_copy_to_clipboard_and_save_png_and_jpg(
     window.canvas_scene.add_text_item(text_obj)
 
     window.copy_button.click()
-    assert stroke_item.is_move_enabled is False
+    assert stroke_item.isSelected() is False
     assert len(clipboard_spy.copied_images) == 1
 
     flattened = clipboard_spy.copied_images[0]

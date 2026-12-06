@@ -8,6 +8,8 @@ from finecut.domain.models import (
     CanvasDocument,
     CanvasTool,
     FontFamily,
+    ImageObject,
+    Layer,
     Point,
     StrokeColor,
     StrokeObject,
@@ -142,6 +144,36 @@ class DocumentController:
 
         return draft_text
 
+    def add_image_layer(
+        self,
+        image: BaseImage,
+        position: Point,
+        layer_name: str | None = None,
+    ) -> tuple[Layer, ImageObject]:
+        """Create a new top layer (Layer N+1) holding a copied image cutout and record undo."""
+        if self._current_document is None:
+            raise RuntimeError("Cannot add image layer when no document is loaded.")
+
+        previous = self._current_document
+        image_id = f"image-{uuid4().hex[:8]}"
+        draft_image = ImageObject(
+            id=image_id,
+            image=image,
+            position=position,
+        )
+        updated_doc, new_layer = previous.add_layer_with_object(
+            draft_image,
+            layer_name=layer_name,
+        )
+        self._current_document = updated_doc
+        self._record_snapshot(previous)
+
+        for obj in new_layer.objects:
+            if isinstance(obj, ImageObject) and obj.id == image_id:
+                return new_layer, obj
+
+        return new_layer, draft_image
+
     def move_object(self, object_id: str, new_position: Point) -> CanvasDocument:
         """Update the position of an existing object and record an undo snapshot if changed."""
         if self._current_document is None:
@@ -164,6 +196,85 @@ class DocumentController:
         previous = self._current_document
         self._current_document = previous.remove_object(object_id)
         self._record_snapshot(previous)
+        return self._current_document
+
+    def replace_base_image(self, new_base_image: BaseImage) -> CanvasDocument:
+        """Replace Layer 0 base_image (e.g. after Remove Content) and record an undo snapshot."""
+        if self._current_document is None:
+            raise RuntimeError("Cannot replace base image when no document is loaded.")
+
+        previous = self._current_document
+        self._current_document = previous.with_base_image(new_base_image)
+        self._record_snapshot(previous)
+        return self._current_document
+
+    def replace_image_object(self, object_id: str, new_image: BaseImage) -> CanvasDocument:
+        """Replace an ImageObject's raster image in-place and record an undo snapshot."""
+        if self._current_document is None:
+            raise RuntimeError("Cannot replace image object when no document is loaded.")
+
+        previous = self._current_document
+        self._current_document = previous.replace_image_object(object_id, new_image)
+        self._record_snapshot(previous)
+        return self._current_document
+
+    def resize_image_object(
+        self,
+        object_id: str,
+        new_position: Point,
+        display_width: float,
+        display_height: float,
+    ) -> CanvasDocument:
+        """Resize/reposition an ImageObject atomically and record an undo snapshot if changed."""
+        if self._current_document is None:
+            raise RuntimeError("Cannot resize image object when no document is loaded.")
+
+        previous = self._current_document
+        for obj in previous.visible_objects():
+            if (
+                isinstance(obj, ImageObject)
+                and obj.id == object_id
+                and obj.position == new_position
+                and obj.effective_width == display_width
+                and obj.effective_height == display_height
+            ):
+                return previous
+
+        self._current_document = previous.resize_image_object(
+            object_id,
+            new_position,
+            display_width,
+            display_height,
+        )
+        self._record_snapshot(previous)
+        return self._current_document
+
+    def toggle_layer_visibility(self, layer_id: str) -> CanvasDocument:
+        """Toggle visibility of an annotation/image layer and record an undo snapshot."""
+        if self._current_document is None:
+            raise RuntimeError("Cannot toggle layer visibility when no document is loaded.")
+
+        previous = self._current_document
+        self._current_document = previous.toggle_layer_visibility(layer_id)
+        self._record_snapshot(previous)
+        return self._current_document
+
+    def remove_layer(self, layer_id: str) -> CanvasDocument:
+        """Remove a layer by ID and record an undo snapshot."""
+        if self._current_document is None:
+            raise RuntimeError("Cannot remove layer when no document is loaded.")
+
+        previous = self._current_document
+        self._current_document = previous.remove_layer(layer_id)
+        self._record_snapshot(previous)
+        return self._current_document
+
+    def set_active_layer(self, layer_id: str) -> CanvasDocument:
+        """Switch the active layer without recording an undo snapshot."""
+        if self._current_document is None:
+            raise RuntimeError("Cannot set active layer when no document is loaded.")
+
+        self._current_document = self._current_document.set_active_layer(layer_id)
         return self._current_document
 
     def undo(self) -> CanvasDocument | None:
